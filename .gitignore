@@ -1,0 +1,9 @@
+# 별도 도구로 생성되는 HuggingFace Daily Papers 산출물 (대시보드와 무관)
+hf_papers.py
+papers_*.html
+papers_*.json
+
+# OS / 에디터
+.DS_Store
+.vscode/
+.idea/
