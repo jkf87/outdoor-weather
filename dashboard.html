@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>날씨 대시보드 · 야외활동 가능여부</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161a22;
+    --panel-2: #1d222d;
+    --line: #2a313f;
+    --text: #e7eaf0;
+    --muted: #8a93a6;
+    --accent: #4cc9f0;
+    --good: #2ecc71;
+    --warn: #f39c12;
+    --bad:  #e74c3c;
+    --chip: #232938;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f7fb; --panel: #ffffff; --panel-2: #f0f2f7; --line: #e2e6ee;
+      --text: #1b1f27; --muted: #5b6473; --chip: #eef1f7;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  a { color: var(--accent); }
+  header {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    padding: 18px 22px; border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main { padding: 18px 22px 60px; max-width: 1280px; margin: 0 auto; }
+  .grid { display: grid; gap: 16px; }
+  .row-1 { grid-template-columns: 1.1fr 0.9fr; }
+  .row-2 { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 960px) { .row-1, .row-2 { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .panel h2 { font-size: 14px; letter-spacing: 0.02em; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+  .now { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; }
+  .now .icon { font-size: 56px; line-height: 1; }
+  .now .temp { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; }
+  .now .meta { color: var(--muted); font-size: 13px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--chip); color: var(--text);
+  }
+  .badge.good { background: rgba(46,204,113,0.15); color: var(--good); }
+  .badge.warn { background: rgba(243,156,18,0.15); color: var(--warn); }
+  .badge.bad  { background: rgba(231,76,60,0.15);  color: var(--bad);  }
+  .kpi { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+  .kpi .item { background: var(--panel-2); border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--muted); }
+  .kpi .item b { color: var(--text); font-weight: 600; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .cal .dow { text-align: center; font-size: 11px; color: var(--muted); padding: 6px 0; }
+  .cal .day { background: var(--panel-2); border-radius: 10px; padding: 10px; min-height: 96px;
+    border: 1px solid transparent; position: relative; }
+  .cal .day.today { border-color: var(--accent); }
+  .cal .day.outside { opacity: 0.35; }
+  .cal .date { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .cal .icon { font-size: 22px; line-height: 1; margin: 4px 0 2px; }
+  .cal .t { font-size: 12px; }
+  .cal .t .hi { color: var(--bad); font-weight: 600; }
+  .cal .t .lo { color: var(--accent); }
+  .cal .pp { font-size: 11px; color: var(--muted); }
+  .cal .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.good { background: var(--good); }
+  .dot.warn { background: var(--warn); }
+  .dot.bad  { background: var(--bad);  }
+  .map { height: 360px; border-radius: 10px; overflow: hidden; }
+  .links { display: flex; gap: 10px; flex-wrap: wrap; }
+  .links a { text-decoration: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line); font-size: 13px; }
+  .pill:hover { border-color: var(--accent); }
+  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .err { background: rgba(231,76,60,0.1); color: var(--bad); border: 1px solid var(--bad);
+    padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+  .skeleton { background: linear-gradient(90deg, var(--panel-2), var(--panel) 50%, var(--panel-2));
+    background-size: 200% 100%; animation: sh 1.4s infinite; border-radius: 8px; }
+  @keyframes sh { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+  footer { color: var(--muted); font-size: 12px; padding: 14px 22px; border-top: 1px solid var(--line); }
+  button.refresh {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 12px;
+  }
+  button.refresh:hover { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">날씨 대시보드</h1>
+    <div class="sub" id="locline">위치 확인 중…</div>
+  </div>
+  <div style="display:flex; gap:10px; align-items:center;">
+    <span class="sub" id="updated"></span>
+    <button class="refresh" onclick="boot()">새로고침</button>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="grid row-1">
+    <div class="panel">
+      <h2>현재 날씨 · 야외활동 판정</h2>
+      <div class="now">
+        <div class="icon" id="nowIcon">⛅</div>
+        <div>
+          <div class="temp"><span id="nowTemp">--</span>°</div>
+          <div class="meta" id="nowDesc">로딩…</div>
+          <div class="kpi">
+            <div class="item">체감 <b id="nowApp">--</b>°</div>
+            <div class="item">습도 <b id="nowHum">--</b>%</div>
+            <div class="item">바람 <b id="nowWind">--</b> m/s</div>
+            <div class="item">강수확률 <b id="nowPop">--</b>%</div>
+            <div class="item">PM2.5 <b id="nowPM25">--</b> μg/m³</div>
+            <div class="item">PM10 <b id="nowPM10">--</b> μg/m³</div>
+          </div>
+        </div>
+        <div id="outdoorNow"><span class="badge">판정 중</span></div>
+      </div>
+      <div id="reasonNow" class="meta" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="panel">
+      <h2>위성 · 레이더 (KMA)</h2>
+      <div class="links">
+        <a class="pill" target="_blank" rel="noopener"
+           href="https://www.weather.go.kr/w/weather/satellite/gk2a.do">🛰 GK2A 위성영상 (구름)</a>
+        <a class="pill" target="_blank" rel="noopener"
+           href="https://www.weather.go.kr/w/weather/radar.do">📡 한국 레이더 영상</a>
+        <a class="pill" target="_blank" rel="noopener" id="kmaLocal">🗺 우리동네 예보</a>
+      </div>
+      <div style="margin-top:12px;">
+        <div class="map" id="radarMap"></div>
+        <div class="legend" style="margin-top:8px;">
+          <span>● 실시간 레이더 오버레이 (RainViewer)</span>
+          <span>● 마커: 현재 GPS 위치</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;">
+      <h2 style="margin:0;">앞으로 16일 · 야외활동 캘린더</h2>
+      <div class="legend">
+        <span><span class="dot good"></span> 가능</span>
+        <span><span class="dot warn"></span> 주의</span>
+        <span><span class="dot bad"></span> 비추천</span>
+      </div>
+    </div>
+    <div class="cal" id="dowRow"></div>
+    <div class="cal" id="cal" style="margin-top:6px;"></div>
+    <div class="meta" style="margin-top:10px;" id="calNote"></div>
+  </section>
+</main>
+
+<footer>
+  데이터: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (예보 · 대기질),
+  <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> (레이더),
+  <a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청</a> (위성/레이더 페이지).
+  위치는 매 실행 시 GPS로 다시 확인합니다. · 16일 이후 예보는 제공되지 않습니다.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+
+// WMO weather code → emoji + 한국어 설명
+const WMO = {
+  0:["☀️","맑음"], 1:["🌤","대체로 맑음"], 2:["⛅","부분적 구름"], 3:["☁️","흐림"],
+  45:["🌫","안개"], 48:["🌫","짙은 안개"],
+  51:["🌦","가벼운 이슬비"], 53:["🌦","이슬비"], 55:["🌧","강한 이슬비"],
+  56:["🌧","어는 이슬비"], 57:["🌧","강한 어는 이슬비"],
+  61:["🌧","약한 비"], 63:["🌧","비"], 65:["🌧","강한 비"],
+  66:["🌧","어는 비"], 67:["🌧","강한 어는 비"],
+  71:["🌨","약한 눈"], 73:["🌨","눈"], 75:["❄️","강한 눈"],
+  77:["❄️","싸락눈"],
+  80:["🌦","소나기"], 81:["🌧","강한 소나기"], 82:["⛈","폭우성 소나기"],
+  85:["🌨","약한 눈소나기"], 86:["❄️","강한 눈소나기"],
+  95:["⛈","뇌우"], 96:["⛈","뇌우 + 우박"], 99:["⛈","강한 뇌우 + 우박"],
+};
+function wmo(code) { return WMO[code] || ["❓", "정보 없음"]; }
+
+// 야외활동 판정 알고리즘
+// 기준: 강수 < 1mm 또는 강수확률 < 30%, 최고기온 10~30°C,
+// PM2.5 ≤ 35 (보통 이하), 풍속 < 9 m/s, 뇌우/폭우 코드 아님.
+function judge({tmax, tmin, precip, pop, pm25, pm10, wind, code}) {
+  const reasons = [];
+  let level = "good";
+  if (code >= 95) { level = "bad"; reasons.push("뇌우 위험"); }
+  if (precip != null && precip >= 10) { level = "bad"; reasons.push(`강수량 ${precip.toFixed(1)}mm`); }
+  else if (precip != null && precip >= 1) { if (level!=="bad") level = "warn"; reasons.push(`강수 ${precip.toFixed(1)}mm`); }
+  if (pop != null && pop >= 70) { if (level!=="bad") level = "warn"; reasons.push(`강수확률 ${pop}%`); }
+  if (tmax != null && tmax >= 33) { level = "bad"; reasons.push(`폭염 ${Math.round(tmax)}°`); }
+  else if (tmax != null && tmax >= 30) { if (level!=="bad") level = "warn"; reasons.push(`더움 ${Math.round(tmax)}°`); }
+  if (tmin != null && tmin <= -5) { level = "bad"; reasons.push(`한파 ${Math.round(tmin)}°`); }
+  else if (tmin != null && tmin <= 2)  { if (level!=="bad") level = "warn"; reasons.push(`쌀쌀 ${Math.round(tmin)}°`); }
+  if (pm25 != null && pm25 > 75) { level = "bad"; reasons.push(`PM2.5 ${Math.round(pm25)} 매우나쁨`); }
+  else if (pm25 != null && pm25 > 35) { if (level!=="bad") level = "warn"; reasons.push(`PM2.5 ${Math.round(pm25)} 나쁨`); }
+  if (pm10 != null && pm10 > 150) { level = "bad"; reasons.push(`PM10 ${Math.round(pm10)} 매우나쁨`); }
+  else if (pm10 != null && pm10 > 80) { if (level!=="bad") level = "warn"; reasons.push(`PM10 ${Math.round(pm10)} 나쁨`); }
+  if (wind != null && wind >= 14) { level = "bad"; reasons.push(`강풍 ${wind.toFixed(1)}m/s`); }
+  else if (wind != null && wind >= 9) { if (level!=="bad") level = "warn"; reasons.push(`바람 ${wind.toFixed(1)}m/s`); }
+  const label = level === "good" ? "야외활동 가능" : level === "warn" ? "주의" : "비추천";
+  return { level, label, reasons };
+}
+
+function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error("이 브라우저는 Geolocation을 지원하지 않습니다."));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
+      (e) => reject(new Error("위치 권한이 거부되었거나 사용할 수 없습니다. (" + e.message + ")")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+}
+
+async function reverseGeocode(lat, lon) {
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/reverse?latitude=${lat}&longitude=${lon}&language=ko&count=1`);
+    if (!r.ok) throw 0;
+    const j = await r.json();
+    const x = j.results?.[0];
+    if (!x) return null;
+    return [x.admin1, x.admin2, x.name].filter(Boolean).join(" ");
+  } catch { return null; }
+}
+
+async function fetchWeather(lat, lon) {
+  const url = `https://api.open-meteo.com/v1/forecast`
+    + `?latitude=${lat}&longitude=${lon}`
+    + `&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,precipitation`
+    + `&hourly=precipitation_probability`
+    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset,uv_index_max`
+    + `&forecast_days=16&timezone=auto&wind_speed_unit=ms`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("Open-Meteo 예보 요청 실패");
+  return r.json();
+}
+async function fetchAir(lat, lon) {
+  const url = `https://air-quality-api.open-meteo.com/v1/air-quality`
+    + `?latitude=${lat}&longitude=${lon}`
+    + `&current=pm10,pm2_5,european_aqi`
+    + `&hourly=pm10,pm2_5`
+    + `&forecast_days=5&timezone=auto`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("대기질 요청 실패");
+  return r.json();
+}
+
+let map, marker, radarLayer;
+async function setupMap(lat, lon) {
+  if (!map) {
+    map = L.map("radarMap", { zoomControl: true }).setView([lat, lon], 8);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "© OpenStreetMap", maxZoom: 12
+    }).addTo(map);
+  } else {
+    map.setView([lat, lon], 8);
+  }
+  if (marker) marker.remove();
+  marker = L.marker([lat, lon]).addTo(map);
+  try {
+    const r = await fetch("https://api.rainviewer.com/public/weather-maps.json");
+    const j = await r.json();
+    const last = j.radar?.past?.slice(-1)[0];
+    if (last) {
+      const tileUrl = `${j.host}${last.path}/256/{z}/{x}/{y}/2/1_1.png`;
+      if (radarLayer) radarLayer.remove();
+      radarLayer = L.tileLayer(tileUrl, { opacity: 0.6 }).addTo(map);
+    }
+  } catch {}
+}
+
+function dailyAirAvg(air) {
+  // hourly PM 평균을 날짜별로 집계
+  const out = {};
+  const t = air.hourly?.time || [];
+  const p25 = air.hourly?.pm2_5 || [];
+  const p10 = air.hourly?.pm10 || [];
+  for (let i = 0; i < t.length; i++) {
+    const day = t[i].slice(0, 10);
+    if (!out[day]) out[day] = { pm25: [], pm10: [] };
+    if (p25[i] != null) out[day].pm25.push(p25[i]);
+    if (p10[i] != null) out[day].pm10.push(p10[i]);
+  }
+  const avg = (a) => a.length ? a.reduce((s,v)=>s+v,0)/a.length : null;
+  const r = {};
+  for (const d in out) r[d] = { pm25: avg(out[d].pm25), pm10: avg(out[d].pm10) };
+  return r;
+}
+
+function renderDowRow() {
+  const labels = ["일","월","화","수","목","금","토"];
+  $("dowRow").innerHTML = labels.map(d => `<div class="dow">${d}</div>`).join("");
+}
+
+function renderCalendar(daily, airByDay) {
+  const days = daily.time.map((t, i) => ({
+    date: t,
+    code: daily.weather_code[i],
+    tmax: daily.temperature_2m_max[i],
+    tmin: daily.temperature_2m_min[i],
+    precip: daily.precipitation_sum[i],
+    pop: daily.precipitation_probability_max[i],
+    wind: daily.wind_speed_10m_max[i],
+    pm25: airByDay[t]?.pm25 ?? null,
+    pm10: airByDay[t]?.pm10 ?? null,
+  }));
+
+  // 캘린더 격자: 첫째 날의 요일에 맞춰 앞쪽 빈칸, 16일 + 패딩
+  const first = new Date(days[0].date + "T00:00:00");
+  const startBlank = first.getDay();
+  const cells = [];
+  for (let i = 0; i < startBlank; i++) cells.push(null);
+  for (const d of days) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  const todayStr = new Date().toISOString().slice(0,10);
+  const html = cells.map(d => {
+    if (!d) return `<div class="day outside"></div>`;
+    const [emoji, desc] = wmo(d.code);
+    const j = judge({
+      tmax: d.tmax, tmin: d.tmin, precip: d.precip, pop: d.pop,
+      pm25: d.pm25, pm10: d.pm10, wind: d.wind, code: d.code
+    });
+    const isToday = d.date === todayStr;
+    const dn = parseInt(d.date.slice(8,10), 10);
+    return `
+      <div class="day ${isToday ? "today" : ""}" title="${desc} · ${j.label}${j.reasons.length?' · '+j.reasons.join(', '):''}">
+        <div class="date"><span>${dn}일</span><span class="dot ${j.level}"></span></div>
+        <div class="icon">${emoji}</div>
+        <div class="t"><span class="hi">${Math.round(d.tmax)}°</span> / <span class="lo">${Math.round(d.tmin)}°</span></div>
+        <div class="pp">강수 ${d.precip?.toFixed(1) ?? 0}mm · ${d.pop ?? 0}%</div>
+        ${d.pm25 != null ? `<div class="pp">PM2.5 ${Math.round(d.pm25)}</div>` : ""}
+      </div>`;
+  }).join("");
+  $("cal").innerHTML = html;
+  $("calNote").textContent = `대기질은 향후 약 5일까지만 정확한 예보가 제공됩니다. 이후 칸은 PM 정보 없이 강수/기온만 반영합니다.`;
+}
+
+function renderNow(weather, air) {
+  const cur = weather.current;
+  const today = {
+    tmax: weather.daily.temperature_2m_max[0],
+    tmin: weather.daily.temperature_2m_min[0],
+    precip: weather.daily.precipitation_sum[0],
+    pop: weather.daily.precipitation_probability_max[0],
+    wind: cur.wind_speed_10m,
+    code: cur.weather_code,
+    pm25: air.current?.pm2_5,
+    pm10: air.current?.pm10,
+  };
+  const [emoji, desc] = wmo(cur.weather_code);
+  $("nowIcon").textContent = emoji;
+  $("nowTemp").textContent = Math.round(cur.temperature_2m);
+  $("nowDesc").textContent = `${desc} · 최고 ${Math.round(today.tmax)}° / 최저 ${Math.round(today.tmin)}°`;
+  $("nowApp").textContent = Math.round(cur.apparent_temperature);
+  $("nowHum").textContent = Math.round(cur.relative_humidity_2m);
+  $("nowWind").textContent = cur.wind_speed_10m.toFixed(1);
+  $("nowPop").textContent = today.pop ?? "-";
+  $("nowPM25").textContent = air.current?.pm2_5 != null ? Math.round(air.current.pm2_5) : "-";
+  $("nowPM10").textContent = air.current?.pm10 != null ? Math.round(air.current.pm10) : "-";
+
+  const j = judge(today);
+  $("outdoorNow").innerHTML = `<span class="badge ${j.level}">${j.level==="good"?"✅":j.level==="warn"?"⚠️":"⛔"} ${j.label}</span>`;
+  $("reasonNow").textContent = j.reasons.length ? "참고: " + j.reasons.join(" · ") : "오늘 조건은 야외활동에 적합합니다.";
+}
+
+async function boot() {
+  $("locline").textContent = "위치 확인 중…";
+  $("updated").textContent = "";
+  try {
+    const pos = await getPosition();
+    const place = await reverseGeocode(pos.lat, pos.lon);
+    $("locline").textContent =
+      `${place ?? "현재 위치"} · ${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)} (±${Math.round(pos.acc)}m)`;
+    $("kmaLocal").href =
+      `https://www.weather.go.kr/w/weather/forecast/short-term.do?lat=${pos.lat}&lon=${pos.lon}`;
+
+    renderDowRow();
+    setupMap(pos.lat, pos.lon);
+
+    const [weather, air] = await Promise.all([fetchWeather(pos.lat, pos.lon), fetchAir(pos.lat, pos.lon)]);
+    renderNow(weather, air);
+    renderCalendar(weather.daily, dailyAirAvg(air));
+
+    const now = new Date();
+    $("updated").textContent = `업데이트 ${now.toLocaleString("ko-KR")}`;
+  } catch (e) {
+    $("locline").innerHTML = `<span class="err">${e.message}</span>`;
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
