@@ -7,3 +7,6 @@ papers_*.json
 .DS_Store
 .vscode/
 .idea/
+
+# 로컬 도구 상태 (oh-my-claudecode 등)
+.omc/

@@ -127,6 +127,8 @@
             <div class="item">강수확률 <b id="nowPop">--</b>%</div>
             <div class="item">PM2.5 <b id="nowPM25">--</b> μg/m³</div>
             <div class="item">PM10 <b id="nowPM10">--</b> μg/m³</div>
+            <div class="item">일출 <b id="nowSunrise">--</b></div>
+            <div class="item">일몰 <b id="nowSunset">--</b></div>
           </div>
         </div>
         <div id="outdoorNow"><span class="badge">판정 중</span></div>
@@ -472,20 +474,36 @@ function renderNow(weather, air) {
   $("nowPop").textContent = today.pop ?? "-";
   $("nowPM25").textContent = air.current?.pm2_5 != null ? Math.round(air.current.pm2_5) : "-";
   $("nowPM10").textContent = air.current?.pm10 != null ? Math.round(air.current.pm10) : "-";
+  $("nowSunrise").textContent = weather.daily.sunrise?.[0]?.slice(11, 16) ?? "--";
+  $("nowSunset").textContent  = weather.daily.sunset?.[0]?.slice(11, 16) ?? "--";
 
   const j = judge(today);
   $("outdoorNow").innerHTML = `<span class="badge ${j.level}">${j.level==="good"?"✅":j.level==="warn"?"⚠️":"⛔"} ${j.label}</span>`;
   $("reasonNow").textContent = j.reasons.length ? "참고: " + j.reasons.join(" · ") : "오늘 조건은 야외활동에 적합합니다.";
 }
 
+const SEOUL_FALLBACK = { lat: 37.5665, lon: 126.9780 };
+
 async function boot() {
   $("locline").textContent = "위치 확인 중…";
   $("updated").textContent = "";
+
+  let pos, isFallback = false;
   try {
-    const pos = await getPosition();
-    const place = await reverseGeocode(pos.lat, pos.lon);
-    $("locline").textContent =
-      `${place ?? "현재 위치"} · ${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)} (±${Math.round(pos.acc)}m)`;
+    pos = await getPosition();
+  } catch (e) {
+    pos = { lat: SEOUL_FALLBACK.lat, lon: SEOUL_FALLBACK.lon, acc: null };
+    isFallback = true;
+    $("locline").innerHTML =
+      `<span class="err">위치 권한 거부됨 (${e.message})</span> · 서울 기준 임시 표시`;
+  }
+
+  try {
+    if (!isFallback) {
+      const place = await reverseGeocode(pos.lat, pos.lon);
+      $("locline").textContent =
+        `${place ?? "현재 위치"} · ${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)} (±${Math.round(pos.acc)}m)`;
+    }
     $("kmaLocal").href =
       `https://www.weather.go.kr/w/weather/forecast/short-term.do?lat=${pos.lat}&lon=${pos.lon}`;
 
@@ -497,7 +515,8 @@ async function boot() {
     renderCalendar(weather.daily, dailyAirAvg(air));
 
     const now = new Date();
-    $("updated").textContent = `업데이트 ${now.toLocaleString("ko-KR")}`;
+    $("updated").textContent =
+      `업데이트 ${now.toLocaleString("ko-KR")}${isFallback ? " · 서울(기본)" : ""}`;
   } catch (e) {
     $("locline").innerHTML = `<span class="err">${e.message}</span>`;
   }
